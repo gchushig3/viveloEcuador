@@ -1,0 +1,16 @@
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" x:Class="SocioMobileApp.MainPage" Title="Vívelo Ecuador">
+ <ContentPage.ToolbarItems><ToolbarItem Text="Mis reservas" Clicked="OpenHistory"/></ContentPage.ToolbarItems>
+ <Grid Padding="18" RowDefinitions="Auto,Auto,*" RowSpacing="8">
+  <Label Text="Atracciones" FontSize="32" FontAttributes="Bold"/>
+  <Label Grid.Row="1" Text="{Binding Message}"/>
+  <RefreshView Grid.Row="2" IsRefreshing="{Binding Refreshing,Mode=TwoWay}" Command="{Binding RefreshCommand}">
+   <CollectionView x:Name="CatalogList" ItemsSource="{Binding Items}" SelectionMode="Single" SelectionChanged="OpenDetail">
+    <CollectionView.EmptyView><VerticalStackLayout Padding="16" Spacing="12"><Button Text="Reintentar" Clicked="Retry"/></VerticalStackLayout></CollectionView.EmptyView>
+    <CollectionView.ItemTemplate><DataTemplate><Border Margin="0,0,0,14" StrokeThickness="0" BackgroundColor="White" StrokeShape="RoundRectangle 15">
+     <VerticalStackLayout><Grid HeightRequest="155" BackgroundColor="#DCEBE4"><Label Text="◇" VerticalOptions="Center" HorizontalOptions="Center" FontSize="30"/><Image Source="{Binding Photo}" Aspect="AspectFill"/></Grid>
+      <VerticalStackLayout Padding="16" Spacing="4"><Label Text="{Binding City}" FontSize="13"/><Label Text="{Binding Name}" FontSize="22" FontAttributes="Bold"/><Label Text="{Binding PriceText}"/></VerticalStackLayout>
+     </VerticalStackLayout></Border></DataTemplate></CollectionView.ItemTemplate>
+   </CollectionView>
+  </RefreshView>
+ </Grid>
+</ContentPage>

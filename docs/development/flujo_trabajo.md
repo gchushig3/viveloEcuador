@@ -1,816 +1,143 @@
-# Flujo de trabajo para crear microservicios REST
+# Flujo de trabajo maestro — Sistema de Atracciones
 
-**Proyecto:** Sistema de Atracciones  
-**Enfoque:** API-first, REST, NestJS, PostgreSQL, TypeORM, Swagger/OpenAPI, pruebas y despliegue  
-**Documento:** `flujo_trabajo.md`  
-**Base académica:** prácticas de las semanas 1, 2 y 3 de Integración de Sistemas.
+**Alcance:** evolución del sistema existente y cumplimiento del Reto 3 (semanas 12–16). Actualización al 27/11/2026.
 
-> **Alcance y trazabilidad.** Las prácticas enseñan el desarrollo de una API de **Productos** con NestJS, primero en memoria y luego con PostgreSQL/TypeORM, además de CI y despliegue. Este documento conserva ese flujo y lo adapta a **varios microservicios REST** del Sistema de Atracciones. Las decisiones de separación de servicios, comunicación entre servicios, migraciones, observabilidad y seguridad reforzada son **recomendaciones de arquitectura complementarias**, no requisitos explícitos de las prácticas. El contrato `atracciones-openapi-v3.yaml` y el script `02_microservicios_v2_bases_de_datos.sql` deben considerarse fuentes de verdad para rutas, modelos y esquema concretos; **no se inventan aquí endpoints ni tablas de esos archivos**.
+## 1. Autoridad documental y reglas del agente
 
----
+Este documento gobierna el proceso de trabajo. Los documentos `docs/rda-3/00_INSTRUCCIONES_AGENTE.md` a `06_ROADMAP_ENTREGABLES.md` desarrollan los requisitos técnicos; consultar solo los relevantes para la fase. Consultar además `docs/decisions/R3_BASE_ARQUITECTONICA.md`, `docs/rda-3/R3_SEGUIMIENTO_CONTRACTUAL.md` y las evidencias de fases anteriores. Los contratos OpenAPI, Proto, AsyncAPI, SQL, migraciones y código son fuentes para contrastar la implementación; ante contradicciones, registrar y solicitar decisión, no corregir unilateralmente. Las guías originales de semanas 1–3 y 1–7 se conservan como antecedentes académicos, no como arquitectura vigente.
 
-## 1. Tecnologías y herramientas
+- Inspeccionar el repositorio y `git status` antes de actuar; preservar cambios ajenos. No reinicializar Git ni recrear servicios existentes.
+- Presentar plan breve: objetivo, alcance, archivos, dependencias, riesgos, pruebas y criterios de aceptación. Esperar aprobación antes de implementar; una autorización explícita que cubra el plan permite ejecutar ese alcance.
+- Ejecutar únicamente la fase aprobada, con cambios pequeños y verificables. No introducir dependencias, cambios incompatibles, migraciones destructivas ni despliegues sin autorización correspondiente.
+- Verificar compilación, pruebas positivas/negativas, contratos y persistencia según el alcance. Registrar comandos, resultados, archivos y limitaciones; distinguir evidencia local, simulada, histórica y externa.
+- Entregar resumen de cambios, criterios cumplidos, riesgos pendientes y propuesta de siguiente fase. Esperar aprobación explícita antes de avanzar.
+- Ahorrar tokens: referenciar documentación existente, leer archivos pertinentes, evitar repetir matrices y crear documentos redundantes. No confundir documentación con implementación.
 
-| Tecnología | Uso específico | Observación |
-|---|---|---|
-| **Node.js LTS** | Ejecutar los servicios | La práctica 3 comprueba Node >=18.19; su CI usa Node 22. Conviene unificar la versión en todo el equipo. |
-| **npm** | Dependencias y scripts | Versionar `package-lock.json`; en CI ejecutar `npm ci`. |
-| **TypeScript** | Lenguaje de implementación | Tipos en controladores, servicios, entidades y DTOs. |
-| **NestJS** (`@nestjs/core`, `@nestjs/common`, `@nestjs/cli`) | Framework de cada microservicio REST | Módulos, controladores, servicios e inyección de dependencias. |
-| **HTTP/JSON + REST** | Interfaz de comunicación | Recursos, URIs, verbos y códigos HTTP. |
-| **OpenAPI + Swagger** (`@nestjs/swagger`) | Contrato y documentación interactiva | Contrato API-first y Swagger UI. |
-| **class-validator / class-transformer** | Validar entradas | DTOs y `ValidationPipe`. |
-| **PostgreSQL 16** | Base de datos relacional | En local mediante Docker. |
-| **TypeORM** (`typeorm`, `@nestjs/typeorm`) | Persistencia ORM | Entidades y repositorios. |
-| **pg** | Driver PostgreSQL | Requerido por TypeORM para PostgreSQL. |
-| **@nestjs/config** | Variables de entorno | `DATABASE_URL`, `NODE_ENV`, `PORT`. |
-| **Docker / Docker Desktop** | PostgreSQL local reproducible | Contenedores por servicio o instancias lógicamente aisladas. |
-| **Git + GitHub** | Control de versiones | Commits, ramas y repositorios. |
-| **GitHub Actions** | Integración continua | Build, pruebas unitarias y e2e con PostgreSQL. |
-| **Render** | Despliegue | Web Service y PostgreSQL administrado; comprobar planes vigentes. |
-| **Postman o Swagger UI** | Pruebas manuales HTTP | Verificar códigos, cuerpos y encabezados. |
+## 2. Línea base arquitectónica
 
-**Paquetes de arranque** (por microservicio):
+Conservar los 13 microservicios reportados: `ms_identity`, `ms-cliente`, `ms-catalog`, `ms_cart`, `ms_inventory`, `ms_payment`, `ms_refund`, `ms_audit`, `ms_billing_profile`, `ms_coupon`, `ms_location`, `ms_review`, `ms_support`. Verificar nombres y ubicaciones en el repositorio.
 
-```bash
-npm i @nestjs/swagger class-validator class-transformer
-npm i @nestjs/typeorm typeorm pg @nestjs/config
-```
-
-**Recomendaciones complementarias:** `@nestjs/terminus` para health checks; Jest/Supertest para pruebas; ESLint/Prettier para calidad; migraciones TypeORM para cambios controlados en BD. Estas herramientas y prácticas adicionales no sustituyen los pasos exigidos en el laboratorio.
-
----
-
-## 2. Antes de programar: definir los límites de cada microservicio
-
-**Objetivo:** que cada servicio tenga una responsabilidad de negocio bien delimitada, su propio contrato REST y control sobre sus datos.
-
-1. Enumerar las capacidades del Sistema de Atracciones (por ejemplo, las que realmente aparezcan en la arquitectura aprobada).
-2. Para cada capacidad, identificar **qué microservicio es dueño** de cada entidad y operación. No duplicar escrituras de la misma entidad en varios servicios.
-3. Revisar el contrato OpenAPI proporcionado por el equipo correspondiente; tomar de allí **rutas, métodos, parámetros, esquemas, respuestas y errores**. No modificarlo unilateralmente.
-4. Revisar el script SQL compartido: identificar bases de datos, tablas, claves, restricciones y relaciones asignadas a cada servicio.
-5. Documentar integraciones: qué servicio llama a cuál, con qué contrato, y qué hacer si el otro servicio no responde.
-6. Definir nombres, puertos y variables de entorno **diferentes** para cada servicio. Ejemplo ilustrativo, no tomado del contrato: `booking-service` en `3001` y `atracciones-service` en `3002`.
-7. Definir cómo versionar las APIs: preferentemente prefijo global `/api/v1` y controladores con rutas relativas. Evitar duplicar `/api/v1` en `main.ts` y en `@Controller()`.
-
-**Entregable:** tabla de servicios y responsabilidades, contrato OpenAPI revisado, mapa de datos y dependencias.
-
-| Campo a definir | Ejemplo de registro |
+| Componente | Decisión de trabajo |
 |---|---|
-| Servicio | `<nombre-servicio>` |
-| Responsabilidad | `<capacidad de negocio>` |
-| Puerto local | `<puerto asignado>` |
-| Base de datos | `<nombre definido en SQL>` |
-| Entidades propias | `<tablas bajo su control>` |
-| Contrato | `<archivo OpenAPI y versión>` |
-| Dependencias externas | `<servicios consumidos>` |
+| Gateway | NestJS existente; Kong no obligatorio, no introducir segundo gateway |
+| BFF | Web, Mobile, Admin en NestJS; base de Booking sin fijar responsabilidades externas |
+| Clientes | Angular marketplace y administración existentes; .NET MAUI Android, C#, XAML, MVVM, APK instalable |
+| Compra móvil | Cart/Saga y pago simulado; separado de reserva B2B |
+| Integración | REST/OpenAPI, gRPC/Proto, RabbitMQ/eventos, ESB REST existente |
+| Datos | PostgreSQL por dominio; reutilizar ORM y esquema reales |
+| Infraestructura | Priorizar Azure existente; verificar topología, proveedores y TLS antes de cambios |
+| Observabilidad | OpenTelemetry, Jaeger, Prometheus, Grafana y logs estructurados |
 
-**Verificación:** ninguna ruta ni entidad se ha supuesto sin contrastarla con el contrato y el SQL.
-
----
-
-## 3. Paso 0 — Preparar el entorno
-
-Comprobar:
-
-```bash
-node --version
-npm --version
-npm i -g @nestjs/cli
-nest --version
-docker --version
-docker run hello-world
-git --version
+```mermaid
+flowchart TD
+ W[Angular Web] --> G[Gateway NestJS]
+ M[MAUI Android] --> G
+ A[Angular Admin] --> G
+ G --> BW[BFF Web]
+ G --> BM[BFF Mobile]
+ G --> BA[BFF Admin]
+ BW --> S[Microservicios existentes]
+ BM --> S
+ BA --> S
+ S <--> R[RabbitMQ]
+ S --> D[Datos por dominio]
+ E[Booking Central] <--> F[Frontera B2B vigente / ESB]
+ F <--> S
+ BB[BFF Booking: alcance pendiente] -.-> F
 ```
 
-- Instalar **Node.js LTS**, Nest CLI, Git y Docker Desktop; mantener Docker ejecutándose.
-- En macOS/Linux, si npm global devuelve `EACCES`, configurar un prefijo global de usuario; **no resolverlo usando `sudo npm i -g`**.
-- Crear acceso a GitHub y Render si el despliegue será parte de la entrega.
-- Confirmar que el puerto PostgreSQL 5432 y el puerto HTTP elegido no estén ocupados.
-
-**Verificación:** Node, npm, Nest CLI, Docker y Git funcionan; `docker run hello-world` finaliza correctamente.
-
----
-
-## 4. Paso 1 — Diseñar primero el contrato REST (API-first)
-
-**Antes de implementar los controladores:**
-
-1. Elegir el recurso y su nombre plural en la URI (`/productos` es el ejemplo de laboratorio; en el proyecto se usarán los recursos del contrato real).
-2. Especificar para cada operación: método, URI, propósito, path/query params, request body, respuesta, encabezados y códigos de error.
-3. Definir esquemas de entrada y salida por separado. Evitar exponer directamente campos internos de BD o secretos.
-4. Acordar cómo se identifican los recursos y qué filtros/paginación se permiten.
-5. Mantener coherencia de nombres y tipos con el OpenAPI y el SQL.
-6. Revisar cambios del contrato con el equipo propietario antes de escribir código.
-
-**Matriz REST de referencia del laboratorio:**
-
-| Operación | Método y ruta | Respuesta esperada |
-|---|---|---|
-| Listar | `GET /api/v1/productos` | `200` + arreglo (incluso `[]`) |
-| Obtener uno | `GET /api/v1/productos/:id` | `200` o `404` |
-| Crear | `POST /api/v1/productos` | `201`, recurso creado y `Location` |
-| Reemplazar | `PUT /api/v1/productos/:id` | `204` o `404` |
-| Actualizar parcialmente | `PATCH /api/v1/productos/:id` | `200` o `404` |
-| Eliminar | `DELETE /api/v1/productos/:id` | `204` o `404` |
-| Filtrar | `GET /api/v1/productos?nombre=texto` | `200` + coincidencias |
-
-**Importante:** son rutas **ilustrativas de Productos**, no rutas verificadas de Booking o Atracciones. Los códigos deben ajustarse al contrato vigente si este dispone algo distinto. La práctica 2 también aborda **HATEOAS** con `_links`: incorporarlo cuando lo requiera el contrato.
-
-**Verificación:** todas las operaciones tienen ejemplos de petición/respuesta, validaciones y errores documentados.
-
----
-
-## 5. Paso 2 — Crear el proyecto NestJS de cada servicio
-
-Ejemplo para un servicio nuevo:
-
-```bash
-nest new nombre-servicio --package-manager npm
-cd nombre-servicio
-npm i @nestjs/swagger class-validator class-transformer
-npm i @nestjs/typeorm typeorm pg @nestjs/config
-npm run start:dev
-```
-
-Generar recursos (reemplazar `recurso` por el dominio real):
-
-```bash
-nest g module recurso
-nest g controller recurso --no-spec
-nest g service recurso --no-spec
-```
-
-**Estructura orientativa:**
-
-```text
-nombre-servicio/
-├── src/
-│   ├── main.ts
-│   ├── app.module.ts
-│   └── recurso/
-│       ├── recurso.module.ts
-│       ├── recurso.controller.ts
-│       ├── recurso.service.ts
-│       ├── recurso.entity.ts
-│       └── dto/
-│           ├── crear-recurso.dto.ts
-│           └── actualizar-recurso.dto.ts
-├── test/
-├── .github/workflows/tests.yml
-├── .env                 # NO versionar
-├── .env.example         # SÍ versionar
-├── .gitignore
-├── package.json
-└── README.md
-```
-
-**Responsabilidades:**
-- **Controller:** recibe HTTP, extrae parámetros, aplica DTOs y responde.
-- **Service:** implementa reglas de negocio, coordina operaciones y genera errores del dominio HTTP.
-- **Entity:** mapea tablas y columnas de PostgreSQL.
-- **DTO:** define y valida entradas; no es necesariamente igual a la entidad.
-- **Module:** registra dependencias, controladores, servicios y repositorios.
-
-**Verificación:** `npm run start:dev` inicia sin errores y la estructura está separada por responsabilidades.
-
----
-
-## 6. Paso 3 — Configurar Swagger y validación global
-
-Archivo `src/main.ts` (adaptación consistente con prefijo global):
-
-```ts
-import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
-import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
-import { AppModule } from './app.module';
-
-async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
-
-  app.setGlobalPrefix('api/v1');
-  app.useGlobalPipes(new ValidationPipe({
-    whitelist: true,
-    forbidNonWhitelisted: true,
-    transform: true,
-  }));
-
-  const config = new DocumentBuilder()
-    .setTitle('API del microservicio')
-    .setDescription('Contrato REST documentado con OpenAPI')
-    .setVersion('1.0')
-    .build();
-
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api/docs', app, document);
-
-  await app.listen(process.env.PORT ?? 3000);
-}
-bootstrap();
-```
-
-- Con este ejemplo Swagger UI está en **`/api/docs`**; las rutas de negocio en `/api/v1/...`.
-- La práctica 3 usa alternativamente Swagger en **`/swagger`** y `@Controller('api/v1/productos')`; **son dos convenciones diferentes**. Elegir **una** por proyecto, no mezclarlas.
-- Añadir `@ApiTags`, `@ApiOperation`, `@ApiParam`, `@ApiQuery`, `@ApiBody`, `@ApiResponse` y modelos Swagger donde corresponda.
-- `@ApiResponse` debe documentar tanto éxitos como `400`, `404` y otros errores realmente previstos.
-- Verificar que el documento generado coincide con el contrato API-first acordado; Swagger generado **no reemplaza** la revisión del contrato original.
-
-**Verificación:** Swagger UI carga, expone los endpoints esperados y permite ejecutar peticiones.
-
----
-
-## 7. Paso 4 — Levantar PostgreSQL con Docker
-
-**Ejemplo del laboratorio para un solo servicio** (credenciales únicamente de desarrollo):
-
-```bash
-docker pull postgres:16
-docker run --name pg-productos \
-  -e POSTGRES_USER=postgres \
-  -e POSTGRES_PASSWORD=postgres \
-  -e POSTGRES_DB=productos_db \
-  -p 5432:5432 \
-  -d postgres:16
-
-docker ps
-docker exec -it pg-productos psql -U postgres -d productos_db -c '\dt'
-```
-
-- En el Sistema de Atracciones, crear la base de datos **que corresponda al servicio según el SQL aprobado**.
-- Si hay varios contenedores PostgreSQL, asignar distintos puertos del host (por ejemplo, `5432:5432`, `5433:5432`), nombres y credenciales.
-- Para desarrollo duradero, **recomendación complementaria:** usar volúmenes Docker; el ejemplo de la práctica conserva datos al reiniciar el contenedor, pero no garantiza conservarlos si este se elimina.
-- No utilizar `postgres/postgres` fuera de un entorno académico aislado.
-
-**Verificación:** el contenedor está `Up` y `psql` se conecta a la base correcta.
-
----
-
-## 8. Paso 5 — Configurar variables de entorno y TypeORM
-
-Crear `.env` local (valores de ejemplo):
-
-```dotenv
-DATABASE_URL=postgresql://postgres:postgres@localhost:5432/productos_db
-NODE_ENV=development
-PORT=3000
-```
-
-Crear `.env.example` sin secretos reales:
-
-```dotenv
-DATABASE_URL=postgresql://usuario:password@host:5432/nombre_bd
-NODE_ENV=development
-PORT=3000
-```
-
-En `src/app.module.ts`:
-
-```ts
-import { Module } from '@nestjs/common';
-import { ConfigModule, ConfigService } from '@nestjs/config';
-import { TypeOrmModule } from '@nestjs/typeorm';
-import { RecursoModule } from './recurso/recurso.module';
-
-@Module({
-  imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
-    TypeOrmModule.forRootAsync({
-      imports: [ConfigModule],
-      inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        type: 'postgres',
-        url: config.getOrThrow<string>('DATABASE_URL'),
-        autoLoadEntities: true,
-        synchronize: config.get('NODE_ENV') === 'development',
-      }),
-    }),
-    RecursoModule,
-  ],
-})
-export class AppModule {}
-```
-
-**Distinción crítica respecto de la práctica:** la práctica 3 configura `synchronize: true` incluso en Render para simplificar el laboratorio y advierte que **no debe hacerse así en producción real**. En un proyecto con el script SQL predefinido, validar primero quién crea las tablas; **no habilitar sincronización automática sobre un esquema existente sin autorización**. Para entornos compartidos y producción, usar **migraciones versionadas** o el mecanismo de despliegue de esquema acordado.
-
-- No subir `.env` al repositorio.
-- En Render configurar la URL real de PostgreSQL como variable de entorno.
-- La práctica muestra `ssl: { rejectUnauthorized: false }` para producción; esto es una **simplificación del laboratorio**. En producción, verificar las exigencias de TLS del proveedor y usar validación de certificados cuando corresponda.
-
-**Verificación:** la aplicación inicia sin errores de conexión y usa la base prevista.
-
----
-
-## 9. Paso 6 — Definir entidades según el esquema aprobado
-
-**Ejemplo académico de Productos:**
-
-```ts
-import { Entity, Column, PrimaryGeneratedColumn } from 'typeorm';
-
-@Entity('productos')
-export class Producto {
-  @PrimaryGeneratedColumn()
-  id: number;
-
-  @Column()
-  nombre: string;
-
-  @Column('numeric', {
-    precision: 10,
-    scale: 2,
-    transformer: {
-      to: (value: number) => value,
-      from: (value: string) => parseFloat(value),
-    },
-  })
-  precio: number;
-}
-```
-
-**Al adaptarlo al proyecto:**
-1. Comprobar nombre exacto de tabla, columnas, tipos, nulabilidad, índices y claves en el script SQL.
-2. Mapear cada campo con `@Column`, claves con `@PrimaryGeneratedColumn` o el decorador apropiado, y relaciones solo cuando pertenezcan al mismo límite de datos.
-3. No crear relaciones ORM directas entre bases de datos pertenecientes a servicios distintos; integrar por APIs y referencias de identificador.
-4. Revisar tratamiento de `numeric/decimal`: PostgreSQL suele devolver cadenas para evitar pérdida de precisión. El `parseFloat` del laboratorio es didáctico; para importes monetarios reales evaluar precisión decimal estricta.
-5. Registrar la entidad en su módulo:
-
-```ts
-@Module({
-  imports: [TypeOrmModule.forFeature([Producto])],
-  controllers: [ProductosController],
-  providers: [ProductosService],
-})
-export class ProductosModule {}
-```
-
-**Verificación:** la entidad coincide con la BD y el repositorio se inyecta correctamente.
-
----
-
-## 10. Paso 7 — Implementar DTOs y reglas de validación
-
-Ejemplo de creación:
-
-```ts
-import { IsNotEmpty, IsNumber, IsPositive, IsString } from 'class-validator';
-
-export class CrearProductoDto {
-  @IsString()
-  @IsNotEmpty()
-  nombre: string;
-
-  @IsNumber()
-  @IsPositive()
-  precio: number;
-}
-```
-
-Ejemplo de actualización parcial:
-
-```ts
-import { IsNumber, IsPositive } from 'class-validator';
-
-export class ActualizarPrecioDto {
-  @IsNumber()
-  @IsPositive()
-  precio: number;
-}
-```
-
-- Definir DTOs de **creación**, **reemplazo** y **actualización parcial** según los esquemas reales.
-- Usar `whitelist`, `forbidNonWhitelisted` y `transform` globalmente.
-- Validar tipos, rangos, obligatoriedad y formatos; probar datos inválidos para obtener `400`.
-- Aplicar reglas de negocio en servicios, no solo decoradores de DTO.
-- Documentar los DTOs y respuestas en Swagger.
-
-**Verificación:** entradas válidas pasan y entradas mal formadas o con campos extra se rechazan de forma controlada.
-
----
-
-## 11. Paso 8 — Implementar el CRUD con Repository
-
-### 11.1 Servicio: inyección y lectura
-
-```ts
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, ILike } from 'typeorm';
-import { Producto } from './producto.entity';
-import { CrearProductoDto } from './dto/crear-producto.dto';
-import { ActualizarPrecioDto } from './dto/actualizar-precio.dto';
-
-@Injectable()
-export class ProductosService {
-  constructor(
-    @InjectRepository(Producto)
-    private readonly repo: Repository<Producto>,
-  ) {}
-
-  findAll(nombre?: string): Promise<Producto[]> {
-    if (!nombre) return this.repo.find();
-    return this.repo.find({ where: { nombre: ILike(`%${nombre}%`) } });
-  }
-
-  async findOne(id: number): Promise<Producto> {
-    const producto = await this.repo.findOneBy({ id });
-    if (!producto) throw new NotFoundException(`Producto ${id} no existe`);
-    return producto;
-  }
-
-  async crear(dto: CrearProductoDto): Promise<Producto> {
-    return this.repo.save(this.repo.create(dto));
-  }
-
-  async reemplazar(id: number, dto: CrearProductoDto): Promise<void> {
-    const actual = await this.findOne(id);
-    await this.repo.save({ ...actual, ...dto });
-  }
-
-  async actualizarPrecio(id: number, dto: ActualizarPrecioDto): Promise<Producto> {
-    const actual = await this.findOne(id);
-    actual.precio = dto.precio;
-    return this.repo.save(actual);
-  }
-
-  async eliminar(id: number): Promise<void> {
-    const resultado = await this.repo.delete(id);
-    if (resultado.affected === 0) {
-      throw new NotFoundException(`Producto ${id} no existe`);
-    }
-  }
-}
-```
-
-**Qué hace cada operación:** `find()` lista, `findOneBy()` busca, `create()` construye una instancia, `save()` escribe en BD, `delete()` elimina e `ILike` filtra sin distinguir mayúsculas en PostgreSQL.
-
-### 11.2 Controlador: HTTP y códigos de estado
-
-```ts
-import {
-  Body, Controller, Delete, Get, HttpCode, HttpStatus,
-  Param, ParseIntPipe, Patch, Post, Put, Query, Res,
-} from '@nestjs/common';
-import type { Response } from 'express';
-import { ProductosService } from './productos.service';
-import { CrearProductoDto } from './dto/crear-producto.dto';
-import { ActualizarPrecioDto } from './dto/actualizar-precio.dto';
-
-@Controller('productos') // main.ts ya tiene prefijo global api/v1
-export class ProductosController {
-  constructor(private readonly service: ProductosService) {}
-
-  @Get()
-  listar(@Query('nombre') nombre?: string) {
-    return this.service.findAll(nombre);
-  }
-
-  @Get(':id')
-  obtener(@Param('id', ParseIntPipe) id: number) {
-    return this.service.findOne(id);
-  }
-
-  @Post()
-  @HttpCode(HttpStatus.CREATED)
-  async crear(
-    @Body() dto: CrearProductoDto,
-    @Res({ passthrough: true }) res: Response,
-  ) {
-    const nuevo = await this.service.crear(dto);
-    res.setHeader('Location', `/api/v1/productos/${nuevo.id}`);
-    return nuevo;
-  }
-
-  @Put(':id')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  async reemplazar(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: CrearProductoDto,
-  ) {
-    await this.service.reemplazar(id, dto);
-  }
-
-  @Patch(':id')
-  actualizarPrecio(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: ActualizarPrecioDto,
-  ) {
-    return this.service.actualizarPrecio(id, dto);
-  }
-
-  @Delete(':id')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  async eliminar(@Param('id', ParseIntPipe) id: number) {
-    await this.service.eliminar(id);
-  }
-}
-```
-
-**Reglas importantes:**
-- `GET` sobre colección vacía devuelve `200` y `[]`, no `404`.
-- `GET /:id` inexistente devuelve `404` mediante `NotFoundException`.
-- `POST` válido devuelve `201`, entidad creada y encabezado `Location`.
-- `PUT` del laboratorio reemplaza el recurso completo y responde `204` sin cuerpo.
-- `PATCH` modifica solo el campo enviado y responde `200` con el recurso actualizado.
-- `DELETE` devuelve `204`; repetirlo sobre el mismo identificador devuelve `404` en esta práctica.
-- `ParseIntPipe` rechaza IDs no numéricos con `400`.
-- No devolver cuerpos en respuestas `204`.
-- Implementar **solo** operaciones que el contrato del microservicio autorice.
-
-**Verificación:** cada endpoint compila, aparece en Swagger y devuelve el estado correcto.
-
----
-
-## 12. Paso 9 — Probar contra PostgreSQL, no solo contra la API
-
-Ejecutar la siguiente secuencia **por cada recurso**:
-
-| Caso | Acción | Resultado esperado |
-|---|---|---|
-| 1 | `GET` colección sin registros | `200`, `[]` |
-| 2 | `GET` ID inexistente | `404` |
-| 3 | `POST` cuerpo válido | `201`, `Location` |
-| 4 | `POST` cuerpo inválido | `400` |
-| 5 | `GET` ID creado | `200`, datos correctos |
-| 6 | `PUT` cuerpo completo | `204`, datos reemplazados |
-| 7 | `PATCH` campo parcial | `200`, datos actualizados |
-| 8 | `PUT`/`PATCH` ID inexistente | `404` |
-| 9 | `DELETE` existente | `204` |
-| 10 | Repetir `DELETE` | `404` según laboratorio |
-| 11 | Filtrar por nombre | `200`, coincidencias; sin filtro devuelve todos |
-| 12 | Reiniciar NestJS y consultar | Los datos restantes **persisten** |
-
-Comprobar directamente en la base:
-
-```bash
-docker exec -it pg-productos psql -U postgres -d productos_db \
-  -c 'SELECT * FROM productos;'
-```
-
-**Prueba fundamental de la semana 3:** crear registros, detener NestJS con `Ctrl+C`, reiniciar con `npm run start:dev` y volver a ejecutar `GET`. Los registros deben permanecer porque viven en PostgreSQL, no en el arreglo del proceso Node.
-
-**Para el Sistema de Atracciones:** ejecutar consultas SQL sobre **las tablas reales** del servicio, no necesariamente `productos`.
-
-**Verificación:** todas las pruebas HTTP y de persistencia tienen evidencia (capturas, respuestas, logs o reporte automatizado).
-
----
-
-## 13. Paso 10 — Integración entre microservicios (adaptación arquitectónica)
-
-> Esta sección **amplía** las prácticas, que desarrollan una API individual. Debe ajustarse a la arquitectura aprobada del Sistema de Atracciones.
-
-1. Definir quién es **proveedor** y quién es **consumidor** de cada endpoint.
-2. Utilizar contratos OpenAPI versionados para integrar servicios; validar compatibilidad de esquemas y códigos.
-3. Configurar URLs de servicios mediante variables de entorno (`OTRO_SERVICIO_URL`), nunca codificarlas en el código.
-4. Establecer **timeouts**, manejo de errores de red y política de reintentos solo para operaciones seguras/idempotentes o diseñadas para ello.
-5. No consultar directamente la base de datos de otro microservicio.
-6. Evitar ciclos de llamadas síncronas; documentar dependencias y estados de fallo.
-7. Si una operación de negocio abarca varios servicios, definir cómo manejar resultados parciales; no asumir transacciones SQL entre bases independientes.
-8. Añadir identificadores de correlación en logs y pruebas de integración de los flujos completos.
-9. Si hay gateway en la arquitectura aprobada, documentar enrutamiento, autenticación y versionado; **no agregar uno solo por costumbre**.
-
-**Verificación:** las dependencias y fallos entre servicios están documentados y probados.
-
----
-
-## 14. Paso 11 — Preparar el servicio para producción
-
-1. Leer `PORT` desde entorno: `await app.listen(process.env.PORT ?? 3000)`.
-2. Mantener `.env` fuera de Git; subir `.env.example`.
-3. Confirmar que `.gitignore` excluye `.env`, `node_modules/` y `dist/`.
-4. Compilar y arrancar:
-
-```bash
-npm run build
-npm run start:prod
-```
-
-5. Verificar logs sin exponer credenciales.
-6. Revisar CORS, límites de petición, autenticación/autorización y manejo consistente de excepciones **según el contrato y requisitos del sistema** (complemento de producción).
-7. Desactivar `synchronize` en producción y aplicar estrategia aprobada de migraciones/esquema.
-8. Añadir endpoint de salud y monitoreo si el entorno de despliegue lo exige (complemento recomendado).
-9. Mantener configuración de conexión y secretos independientes por ambiente.
-
-**Verificación:** compila, inicia con configuración de producción y no requiere secretos en el repositorio.
-
----
-
-## 15. Paso 12 — Git, GitHub y CI con GitHub Actions
-
-Subir el código:
-
-```bash
-git init
-git add .
-git commit -m 'feat: implementar microservicio REST con PostgreSQL'
-git branch -M main
-git remote add origin https://github.com/USUARIO/REPOSITORIO.git
-git push -u origin main
-```
-
-Crear `.github/workflows/tests.yml`:
-
-```yaml
-name: Tests
-on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
-
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: productos_db
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/productos_db
-      NODE_ENV: test
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: 'npm'
-      - name: Install dependencies
-        run: npm ci
-      - name: Build
-        run: npm run build
-      - name: Unit tests
-        run: npm test
-      - name: E2E tests
-        run: npm run test:e2e
-```
-
-**Adaptar:** nombre de BD, versión Node, rutas, tests y servicios de BD a cada repositorio. El workflow del laboratorio **ejecuta** las pruebas, pero no proporciona por sí solo pruebas completas del CRUD: hay que implementarlas. Si `npm ci` falla, comprobar sincronización entre `package.json` y `package-lock.json`.
-
-**Verificación:** Actions termina en verde en `main` y en las pull requests.
-
----
-
-## 16. Paso 13 — Desplegar PostgreSQL y la API en Render
-
-**Secuencia de la práctica:**
-
-1. Crear PostgreSQL administrado en Render, según la disponibilidad y condiciones del plan vigente.
-2. Obtener la **Internal Database URL** para un Web Service de la misma región cuando sea aplicable.
-3. Crear un **Web Service** enlazado al repositorio GitHub.
-4. Configurar:
-
-| Parámetro | Valor del laboratorio |
+Diagrama objetivo conceptual, no evidencia de rutas desplegadas. No migrar GraphQL ni introducirlo obligatoriamente por la guía antigua; decidir según consumidores y contratos. Mantener rutas y versiones vigentes, incluidos alias del Gateway; nuevas rutas v2 cuando corresponda al contrato aprobado. Swagger `/api/docs` donde esté establecido; respetar `/docs` del Gateway existente hasta aprobar cambios. Render y Railway de las guías históricas no son mandatos de migración.
+
+## 3. Flujo técnico reutilizable
+
+### REST y persistencia
+1. Identificar propietario, operación y contrato; validar rutas, DTO, códigos, permisos y esquemas. Revisar SQL maestro, SQL local, migraciones y DDL real.
+2. Reutilizar módulos NestJS, controllers, services, repositorios y validadores (`class-validator`, AJV cuando aplique). No exponer entidades ni secretos; no acceder a BD de otro dominio.
+3. Mantener configuración por entorno, lockfiles, validación de entradas, errores controlados y documentación Swagger sincronizada. No activar `synchronize` sobre esquemas existentes sin aprobación.
+4. Probar casos válidos, inválidos, inexistentes, permisos, persistencia tras reinicio y compatibilidad. Aplicar CRUD solo cuando el contrato lo requiera.
+
+### gRPC y eventos
+1. Contrastar Proto con servidores/clientes reales; preservar packages, números de campo y tipos. Configurar deadlines, errores, metadata, autenticación y TLS según topología verificada.
+2. Inventariar exchange, routing key, queue, bindings, productor, consumidor y payload. Validar esquema, versión y compatibilidad; no renombrar eventos unilateralmente.
+3. Revisar publisher confirms, ACK tras commit, NACK, reintentos acotados, DLQ, persistencia, recuperación y duplicados. No prometer exactly-once.
+4. Reutilizar Saga, Outbox e Inbox; verificar atomicidad local, compensaciones y reconciliación. Cart confirma solo cuando registra pago y confirmación de inventario, según informe R3.1.2; verificar código antes de implementar clientes.
+5. Probar broker y PostgreSQL aislados además de dobles; no usar producción.
+
+### Gateway y BFF (R3.2)
+1. Inventariar rutas actuales y consumidores; diseñar matriz ruta → Gateway → BFF → servicio → permiso → contrato → prueba.
+2. Reutilizar JWT, RBAC, throttling y correlación del Gateway; verificar autorización por recurso en dominio, ingress privado, CORS y límites. No confiar solo en el Gateway.
+3. Implementar BFF Web (marketplace), Mobile (respuestas compactas y agregación), Admin (operaciones administrativas autorizadas). Definir DTOs y contratos propios compatibles; no duplicar reglas de negocio, persistencia ni Saga.
+4. Preparar base técnica de BFF Booking sin inventar endpoints, responsabilidades o credenciales. Preservar frontera B2B y ESB actuales.
+5. Probar routing, permisos, errores parciales, timeouts, contratos y compatibilidad con Angular. Migrar consumidores progresivamente; no romper rutas existentes.
+
+### MAUI Android (R3.3–R3.4)
+1. Validar SDK .NET, workload MAUI, Android SDK/JDK, emulador o dispositivo, compilación y firma. .NET 10 es línea propuesta sujeta a compatibilidad.
+2. Crear solución con Views XAML, ViewModels MVVM, DTOs, Services/Repositories, DI, Shell y HttpClient. Usar toolkit solo si aporta valor y es compatible.
+3. Consumir Gateway/BFF Mobile por HTTPS; nunca BD, RabbitMQ ni servicios internos directamente. Configurar URL por entorno. Guardar tokens en SecureStorage, no en logs; gestionar expiración y cierre de sesión.
+4. Implementar autenticación, catálogo, detalle, disponibilidad, carrito, checkout, pago simulado, historial y estados de compra; otras funciones solo según contrato. Mantener clave de idempotencia estable por intención de compra. No confirmar compra por un HTTP exitoso si Saga sigue pendiente; recuperar estado tras pérdida de red.
+5. Manejar carga, errores, accesibilidad y conectividad. Caché de catálogo opcional; no confirmar reservas/pagos offline. Mapear Guid, IDs opacos, fechas locales e instantes, centavos/decimales y estados desconocidos según contratos.
+6. Probar ViewModels, serialización, integración y dispositivo real/emulador. Generar APK instalable, verificar instalación y recorrido contra backend público. No se exige iOS ni Play Store.
+
+### Interoperabilidad y datos (R3.1 y R3.5)
+- Técnica: protocolos, transporte, autenticación y conectividad. Sintáctica: OpenAPI/Proto/AsyncAPI, esquemas y versiones. Semántica: propietarios, IDs, unidades, estados, fechas, zonas horarias, nulos y errores.
+- Contrastar fuentes y documentar transformaciones; no equiparar usuario y cliente ni reserva Cart y B2B por nombre. Conservar significado de `amountCents`, moneda y precio histórico según evidencia.
+- Diseñar ETL/ELT conceptual o práctico conforme al reto; propuesta preferida: proyección mínima para administración mediante APIs/eventos, sin escritura cruzada de BD. Definir fuentes, granularidad, fórmulas, deduplicación, checkpoints, upsert, calidad, conciliación y tratamiento de datos personales. Evitar doble conteo Cart/B2B. Aprobar diseño antes de implementar.
+- Mantener administración Angular operativa; validar permisos, reportes y consistencia de datos.
+- Justificar arquitectura híbrida: Gateway para acceso, BFF para adaptación, ESB para integración existente, microservicios para dominios, RabbitMQ para eventos. No agregar ESB o plataforma ETL nueva sin necesidad.
+
+### Seguridad y resiliencia (R3.1-S y R3.6)
+- Evaluar temprano autenticación B2B, acceso directo, PII, fusión de clientes, propiedad de recursos, TLS PostgreSQL/gRPC y obligatoriedad de idempotencia. Confirmar exposición real antes de clasificar riesgo definitivo.
+- Aplicar JWT/RBAC, credenciales entre sistemas según contrato, mínimo privilegio, validación estricta, secretos por entorno, HTTPS/TLS con certificados verificados y logs redactados.
+- Definir timeout/deadline, retry acotado con backoff/jitter solo si seguro, circuit breaker, límites de concurrencia y fallback sin falsear disponibilidad ni éxito.
+- Idempotencia persistente y atómica: alcance, clave, hash de solicitud, unicidad, respuesta/estado y conflicto según contrato. Reconciliar resultados desconocidos; no repetir cobros ciegamente.
+- Revisar Outbox/Inbox, DLQ, compensaciones, reembolsos pendientes, reencolamiento ilimitado y llamadas de red bajo bloqueo. No modificar esquemas ni contratos sin aprobación.
+- Probar duplicados, pérdida de respuesta tras commit, último cupo concurrente, caída de dependencias, redelivery, DLQ y recuperación de reembolsos en entorno aislado.
+
+### Observabilidad (transversal y R3.7)
+1. Instrumentar OpenTelemetry antes de inicializar NestJS; nombres de servicio únicos, versiones compatibles, exportación OTLP y cierre ordenado. Jaeger para trazas; Collector para centralizar cuando corresponda.
+2. Verificar propagación W3C `traceparent` por HTTP, metadata gRPC y headers AMQP; conservar contexto en Outbox cuando sea necesario. Diferenciar trace_id, span_id y correlation_id funcional.
+3. Usar instrumentación automática y spans manuales de unidades de trabajo significativas (validación de reserva, persistencia, pago, compensación), no por línea ni duplicados técnicos. Registrar errores y atributos no sensibles.
+4. Logs estructurados con servicio, entorno, nivel, timestamp, trace_id y correlation_id; redactar secretos y PII.
+5. Prometheus/Grafana: éxito HTTP, p95, throughput, 5xx y profundidad de colas; añadir duración/fallos Saga y compensaciones. Verificar nombres reales de métricas antes de consultas; no usar IDs como labels.
+6. Definir SLI, SLO, ventana, elegibilidad y error budget; distinguir rechazo de negocio de fallo técnico y aceptación HTTP de confirmación Saga. Para 10.000 solicitudes elegibles, 99,5% permite 50 fallos y 99,9% permite 10; objetivo definitivo pendiente de aprobación. Definir alertas burn rate y umbrales tras baseline.
+7. Sampling completo en pruebas controladas; producción según volumen y riesgo, priorizando errores y trazas críticas. Evidenciar recorrido completo y diagnóstico métrica → traza → log.
+
+### CI, despliegue y entrega (R3.8–R3.9)
+- Reutilizar GitHub Actions y Dockerfiles existentes; npm ci, build, lint y pruebas pertinentes, compatibilidad de contratos, pruebas aisladas PostgreSQL/RabbitMQ. Para MAUI, build Android y APK con configuración segura.
+- Verificar topología Azure, ingress, TLS, secretos, migraciones, health/readiness, recursos y rollback. Desplegar solo con aprobación, preferir staging aislado; no asumir proveedor o entorno cruzado definitivo.
+- Validar URL pública, Angular Web/Admin, APK instalado, flujos E2E, errores y compensaciones, observabilidad y documentación. No declarar certificación externa por pruebas simuladas.
+- Entregar arquitectura híbrida, diagramas, contratos, interoperabilidad, resiliencia, seguridad, monitoreo, pruebas, despliegue, APK, lecciones y defensa técnica. Registrar limitaciones y declaración de uso de IA cuando aplique.
+
+## 4. Roadmap y puertas de aprobación
+
+| Fase | Resultado exigido |
 |---|---|
-| Build Command | `npm install --include=dev && npm run build` |
-| Start Command | `npm run start:prod` |
-| `DATABASE_URL` | URL interna de PostgreSQL del entorno |
-| `NODE_ENV` | `production` |
-| `PORT` | Leer el puerto suministrado por la plataforma |
+| R3.0 | Inspección y diagnóstico; aprobada según conversación |
+| R3.1.1 | Inventario REST; cerrada según informe |
+| R3.1.2 | gRPC y eventos; cierre aprobado con observaciones y pruebas de infraestructura pendientes |
+| R3.1.3 | Interoperabilidad semántica; autorizada y [entregada para revisión](../rda-3/R3.1.3_INTEROPERABILIDAD_SEMANTICA.md) |
+| R3.1.4 | Frontera externa vigente y simulación |
+| R3.1.5 | Matriz rutas y responsabilidades BFF |
+| R3.1.6 | Evaluación temprana de seguridad |
+| R3.1-S | Remediaciones críticas aprobadas antes de nuevas rutas públicas |
+| R3.2 | Gateway y BFF |
+| R3.3 | Base MAUI Android |
+| R3.4 | Marketplace móvil |
+| R3.5 | Administración y ETL/ELT |
+| R3.6 | Resiliencia y seguridad integral |
+| R3.7 | Observabilidad integral |
+| R3.8 | Integración interna, APK y despliegue público |
+| R3.9 | Documentación final y defensa |
+| R3-EXT | Línea paralela: alcance BFF Booking, entorno cruzado y certificación por equipo Booking Central |
 
-5. El laboratorio usa `--include=dev` para que `@nestjs/cli` esté disponible durante la compilación. En una canalización más optimizada, separar build y dependencias de ejecución.
-6. Revisar logs hasta confirmar el inicio de NestJS y la conexión a PostgreSQL.
-7. Abrir Swagger en la ruta configurada: **`/api/docs` en esta guía** o **`/swagger` en el ejemplo original de la semana 3**.
-8. Repetir las pruebas CRUD y de persistencia contra la URL pública.
-9. Tener en cuenta posibles **cold starts** o límites de planes gratuitos, sujetos a cambios del proveedor.
-10. En un despliegue de múltiples servicios, configurar por separado URLs internas, secretos, bases y permisos de acceso.
+Seguridad, pruebas y observabilidad se aplican desde el inicio, no se posponen íntegramente a sus fases finales. R3-EXT no bloquea tareas independientes, pero la certificación sigue pendiente para cumplimiento integral.
 
-**Verificación:** servicio accesible públicamente, Swagger correcto, operaciones REST funcionales y datos almacenados en PostgreSQL del entorno.
+## 5. Seguimiento inmediato
 
----
+Según informes del agente (no verificación independiente): ocho discrepancias REST abiertas; 14 paths/16 operaciones generales, tres sin handler equivalente acreditado; exportación Identity desactualizada. R3.1.2 reporta 9/12 RPC implementados, Pricing sin servidor/cliente localizado, `pago.fallido` y `pago_fallido` con distinta evidencia de productores, ventana de reembolso pendiente y 50 pruebas locales aprobadas. Docker Desktop no respondió; suites reales PostgreSQL/RabbitMQ pendientes. Mantener registro existente, no duplicarlo. Resolver pruebas de infraestructura antes de acreditar garantías de resiliencia y entrega final; anticipar las que sean necesarias para cada cambio. No implementar Pricing ni renombrar eventos por mera existencia de discrepancia.
 
-## 17. Paso 14 — Documentación y entrega
+## 6. Plantilla breve para cada autorización
 
-Cada microservicio debe entregar:
+> Apruebo [fase anterior] con [observaciones]. Autorizo [fase siguiente]. Objetivo: [resultado]. Consulta este flujo, decisiones y documentos técnicos pertinentes. Conserva pendientes y cambios ajenos. Presenta plan y ejecuta solo alcance aprobado. Entrega cambios, pruebas, evidencias y limitaciones; espera aprobación para avanzar.
 
-- [ ] `README.md` con objetivo, responsabilidad y límites del servicio.
-- [ ] Requisitos de Node, npm, Docker y PostgreSQL.
-- [ ] Instrucciones de instalación, arranque y compilación.
-- [ ] Archivo `.env.example` sin credenciales reales.
-- [ ] Contrato OpenAPI versionado o referencia a su ubicación oficial.
-- [ ] URL local de Swagger y URL del servicio desplegado.
-- [ ] Matriz de endpoints, parámetros, DTOs, respuestas y errores.
-- [ ] Evidencia de CRUD y validaciones `400`/`404`.
-- [ ] Evidencia de persistencia tras reinicio.
-- [ ] Evidencia de consulta SQL directa.
-- [ ] Evidencia de GitHub Actions exitoso.
-- [ ] Evidencia de despliegue y pruebas en Render.
-- [ ] Bitácora de problemas, decisiones y soluciones.
-- [ ] Declaración de uso de IA, cuando aplique, según las instrucciones de la práctica.
-
-**Formato de declaración de IA del laboratorio:**
-
-```text
-### Declaración de uso de IA
-- Herramienta(s):
-- Nivel de uso:
-- Qué se le pidió:
-- Qué se modificó/verificó manualmente:
-```
-
-La práctica permite utilizar IA como borrador o revisor, pero requiere comprender las configuraciones y probar personalmente cada endpoint.
-
----
-
-## 18. Checklist maestro por microservicio
-
-### Diseño
-- [ ] Responsabilidad única y límites de datos acordados.
-- [ ] Contrato API-first revisado con el equipo dueño.
-- [ ] Rutas, verbos, códigos y esquemas coinciden con OpenAPI.
-- [ ] Entidades coinciden con el SQL oficial.
-
-### Implementación
-- [ ] Proyecto NestJS creado y organizado en módulos.
-- [ ] Swagger UI y decoradores de documentación completos.
-- [ ] `ValidationPipe` global habilitado.
-- [ ] DTOs de creación y actualización implementados.
-- [ ] PostgreSQL local funcionando en Docker.
-- [ ] TypeORM configurado mediante variables de entorno.
-- [ ] CRUD implementado mediante repositorios.
-- [ ] Filtros y HATEOAS implementados si los exige el contrato.
-- [ ] Errores `400` y `404` controlados; estados `200`/`201`/`204` correctos.
-
-### Pruebas y persistencia
-- [ ] Pruebas positivas y negativas ejecutadas.
-- [ ] Datos verificados directamente en PostgreSQL.
-- [ ] Persistencia confirmada tras reinicio de NestJS.
-- [ ] Pruebas automatizadas unitarias y e2e implementadas.
-- [ ] Integraciones entre servicios verificadas, si existen.
-
-### Entrega
-- [ ] `.env` excluido de Git; `.env.example` versionado.
-- [ ] Compilación de producción exitosa.
-- [ ] GitHub Actions en verde.
-- [ ] Despliegue en Render operativo.
-- [ ] README, contrato, bitácora y evidencias entregados.
-
----
-
-## 19. Errores frecuentes y prevención
-
-| Problema | Causa probable | Solución |
-|---|---|---|
-| `EACCES` al instalar Nest CLI | Permisos de npm global | Configurar prefijo de usuario; evitar `sudo`. |
-| `Cannot connect to the Docker daemon` | Docker Desktop detenido | Abrir Docker Desktop. |
-| `port is already allocated` | Puerto PostgreSQL ocupado | Cambiar mapeo, p. ej. `5433:5432`, y ajustar `DATABASE_URL`. |
-| Nombre de contenedor ya usado | Contenedor creado previamente | Ejecutar `docker start <nombre>` si existe. |
-| TypeORM no conecta | URL/credenciales/host/puerto erróneos | Comprobar `.env`, `docker ps`, logs y conexión con `psql`. |
-| Tabla no existe | Esquema no aplicado o entidad no registrada | Revisar migraciones/SQL y `forFeature`/`autoLoadEntities`. |
-| Ruta duplicada `/api/v1/api/v1/...` | Prefijo en `main.ts` y controlador | Elegir una sola convención. |
-| `Duplicate function implementation` | Se agregó otro `findAll` en vez de reemplazarlo | Sustituir el método anterior. |
-| `precio` aparece como string | `numeric` de PostgreSQL | Revisar transformación y precisión requerida. |
-| `npm ci` falla | Lockfile desactualizado | Ejecutar `npm install`, versionar `package-lock.json`. |
-| `nest: not found` en build | CLI omitido por dependencias de desarrollo | Instalar devDependencies durante build. |
-| API devuelve 500 en recurso ausente | Error no controlado | Lanzar `NotFoundException` donde corresponda. |
-| Datos desaparecen | Se guardaban en memoria o se eliminó contenedor sin volumen | Comprobar BD real y estrategia de persistencia. |
-| Datos/columnas cambian inesperadamente | `synchronize: true` en esquema compartido | Desactivar sincronización y aplicar migraciones controladas. |
-
----
-
-## 20. Orden recomendado de ejecución para el Sistema de Atracciones
-
-```text
-1. Revisar arquitectura + OpenAPI + SQL oficiales
-                  ↓
-2. Definir límites, propietarios de datos y dependencias
-                  ↓
-3. Preparar Node, NestJS, Docker, Git
-                  ↓
-4. Diseñar/validar contrato REST (API-first)
-                  ↓
-5. Crear proyecto NestJS y módulos
-                  ↓
-6. Configurar Swagger + DTOs + ValidationPipe
-                  ↓
-7. Levantar PostgreSQL y aplicar esquema acordado
-                  ↓
-8. Configurar TypeORM, entidades y repositorios
-                  ↓
-9. Implementar GET → POST → PUT/PATCH → DELETE → filtros
-                  ↓
-10. Probar HTTP, errores y SQL directo
-                  ↓
-11. Reiniciar NestJS y demostrar persistencia
-                  ↓
-12. Probar integraciones entre microservicios
-                  ↓
-13. Compilar, automatizar CI y subir a GitHub
-                  ↓
-14. Desplegar y verificar en Render
-                  ↓
-15. Documentar, evidenciar y entregar
-```
-
-**Criterio de finalización:** un microservicio no está terminado solo porque responde en Swagger. Debe respetar el contrato, validar entradas, usar la base correcta, manejar errores, superar pruebas, conservar datos tras reinicio, integrarse correctamente cuando corresponda y estar documentado.
+**Criterio final:** sistema funcional y verificable, no cantidad de documentos. No declarar completado un requisito sin evidencia correspondiente.

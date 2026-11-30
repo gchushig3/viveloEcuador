@@ -1,0 +1,8 @@
+<Application xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" x:Class="SocioMobileApp.App">
+ <Application.Resources><ResourceDictionary>
+ <Style TargetType="ContentPage"><Setter Property="BackgroundColor" Value="#F7F6F0"/></Style>
+ <Style TargetType="Label"><Setter Property="TextColor" Value="#173B35"/><Setter Property="FontSize" Value="16"/></Style>
+ <Style TargetType="Button"><Setter Property="BackgroundColor" Value="#126454"/><Setter Property="TextColor" Value="White"/><Setter Property="CornerRadius" Value="12"/><Setter Property="MinimumHeightRequest" Value="46"/></Style>
+ <Style TargetType="Entry"><Setter Property="TextColor" Value="#173B35"/><Setter Property="PlaceholderColor" Value="#526B65"/></Style>
+ </ResourceDictionary></Application.Resources>
+</Application>

@@ -1,0 +1,9 @@
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" x:Class="SocioMobileApp.VoucherPage" Title="Mi reserva">
+ <ScrollView><VerticalStackLayout Padding="24" Spacing="15">
+ <Label Text="{Binding Ticket.Status}" FontAttributes="Bold" FontSize="28"/><Label Text="{Binding Ticket.Schedule}"/><Label Text="{Binding Ticket.Amount}"/>
+ <Image Source="{Binding Qr}" HeightRequest="224" Aspect="AspectFit" SemanticProperties.Description="Código QR de la reserva"/>
+ <Label Text="{Binding Ticket.Id}" HorizontalTextAlignment="Center"/><Label Text="{Binding Message}"/>
+ <Button Text="Actualizar estado" Command="{Binding RefreshCommand}"/>
+ <Button Text="Cancelar reserva" IsVisible="{Binding Ticket.CanCancel,FallbackValue=False}" Clicked="Cancel"/>
+ </VerticalStackLayout></ScrollView>
+</ContentPage>

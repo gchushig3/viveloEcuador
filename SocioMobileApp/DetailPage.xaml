@@ -1,0 +1,19 @@
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" x:Class="SocioMobileApp.DetailPage" Title="Detalle">
+ <ScrollView><VerticalStackLayout Padding="20" Spacing="14">
+  <Image Source="{Binding Item.Photo}" HeightRequest="180" Aspect="AspectFill"/>
+  <Label Text="{Binding Item.Name}" FontSize="28" FontAttributes="Bold"/><Label Text="{Binding Item.Description}"/>
+  <Label Text="Fecha de visita" FontAttributes="Bold"/><DatePicker x:Name="VisitDate" Date="{Binding Date}" TextColor="#173B35"/>
+  <Label Text="Turnos disponibles" FontAttributes="Bold"/>
+  <CollectionView ItemsSource="{Binding Slots}" HeightRequest="56" ItemsLayout="HorizontalList" SelectionMode="None">
+   <CollectionView.ItemTemplate><DataTemplate><Button Text="{Binding Label}" IsEnabled="{Binding Available}" Margin="0,0,8,0" Clicked="ChooseSlot"/></DataTemplate></CollectionView.ItemTemplate>
+  </CollectionView>
+  <Label Text="{Binding Selected.Label,StringFormat='Turno elegido: {0}'}"/>
+  <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="8">
+   <Label Text="{Binding Adults,StringFormat='Adultos: {0:0}'}" VerticalOptions="Center"/><Stepper Grid.Column="1" Value="{Binding Adults}" Minimum="1" Maximum="100"/>
+   <Label Grid.Row="1" Text="{Binding Children,StringFormat='Niños: {0:0}'}" VerticalOptions="Center"/><Stepper Grid.Row="1" Grid.Column="1" Value="{Binding Children}" Maximum="100"/>
+  </Grid>
+  <Label Text="{Binding Quote,StringFormat='Total: {0}'}" FontSize="20" FontAttributes="Bold"/>
+  <Label Text="{Binding Message}"/><Button Text="Actualizar turnos" Command="{Binding RefreshCommand}"/>
+  <Button Text="Reservar" IsEnabled="{Binding Bookable}" Clicked="Reserve"/>
+ </VerticalStackLayout></ScrollView>
+</ContentPage>

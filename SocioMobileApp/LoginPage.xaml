@@ -1,0 +1,5 @@
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" x:Class="SocioMobileApp.LoginPage" Title="Iniciar sesión">
+ <VerticalStackLayout Padding="24,48" Spacing="16"><Label Text="Iniciar sesión" FontSize="30" FontAttributes="Bold"/>
+ <Entry x:Name="Email" Keyboard="Email" Placeholder="Correo electrónico"/><Entry x:Name="Password" IsPassword="true" Placeholder="Contraseña"/>
+ <Label x:Name="Error"/><Button Text="Ingresar" Clicked="Login"/><Button Text="Volver" Clicked="Back"/></VerticalStackLayout>
+</ContentPage>
