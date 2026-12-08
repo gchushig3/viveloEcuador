@@ -9,15 +9,38 @@ import { CorrelationIdMiddleware } from './common/middleware/correlation-id.midd
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter.js';
 import { RequestLoggingInterceptor } from './common/interceptors/request-logging.interceptor.js';
 import { addGatewayPaths } from './modules/swagger/swagger-document.js';
+import { initializeTracing, shutdownTracing } from './observability/tracing.js';
+
+let shutdownHooksInstalled = false;
+
+function installShutdownHooks(): void {
+  if (shutdownHooksInstalled) return;
+  shutdownHooksInstalled = true;
+  const shutdown = async () => {
+    await shutdownTracing();
+    process.exit(0);
+  };
+  process.once('SIGINT', () => {
+    void shutdown();
+  });
+  process.once('SIGTERM', () => {
+    void shutdown();
+  });
+}
 
 async function bootstrap(): Promise<void> {
+  await initializeTracing();
+  installShutdownHooks();
+
   const app = await NestFactory.create(AppModule, {
     logger: new ConsoleLogger({ json: true, colors: false }),
     bodyParser: false,
   });
+
   const env = app
     .get(ConfigService)
     .getOrThrow<GatewayEnvironment>('gateway');
+
   app.getHttpAdapter().getInstance().disable('x-powered-by');
   app.enableCors({
     origin: env.CORS_ORIGINS.length === 0 ? false : env.CORS_ORIGINS,
@@ -36,6 +59,7 @@ async function bootstrap(): Promise<void> {
       'bearerAuth',
     )
     .build();
+
   const document = addGatewayPaths(
     SwaggerModule.createDocument(app, swaggerConfig),
   );
@@ -46,8 +70,9 @@ async function bootstrap(): Promise<void> {
   await app.listen(env.PORT, '0.0.0.0');
 }
 
-void bootstrap().catch((error: unknown) => {
+void bootstrap().catch(async (error: unknown) => {
   const reason = error instanceof Error ? error.message : 'unknown error';
   process.stderr.write(`api-gateway: startup failed: ${reason.slice(0, 300)}\n`);
+  await shutdownTracing();
   process.exitCode = 1;
 });

@@ -1,5 +1,23 @@
-<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" x:Class="SocioMobileApp.LoginPage" Title="Iniciar sesión">
- <VerticalStackLayout Padding="24,48" Spacing="16"><Label Text="Iniciar sesión" FontSize="30" FontAttributes="Bold"/>
- <Entry x:Name="Email" Keyboard="Email" Placeholder="Correo electrónico"/><Entry x:Name="Password" IsPassword="true" Placeholder="Contraseña"/>
- <Label x:Name="Error"/><Button Text="Ingresar" Clicked="Login"/><Button Text="Volver" Clicked="Back"/></VerticalStackLayout>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" xmlns:local="clr-namespace:SocioMobileApp" x:Class="SocioMobileApp.LoginPage" Title="Iniciar sesión" SafeAreaEdges="All">
+    <ScrollView><VerticalStackLayout Padding="20,32" Spacing="20">
+        <Label Text="Vívelo Ecuador" FontAttributes="Bold" TextColor="#104F43"/>
+        <Label x:Name="Heading" Text="Iniciar sesión" Style="{StaticResource Title}"/>
+        <Border Style="{StaticResource Panel}"><VerticalStackLayout x:Name="Form" Spacing="10">
+            <VerticalStackLayout x:Name="Names" IsVisible="False" Spacing="10">
+                <Label Text="Nombre" FontAttributes="Bold"/>
+                <Entry x:Name="FirstName" ReturnType="Next" SemanticProperties.Description="Nombre"/>
+                <Label Text="Apellido" FontAttributes="Bold"/>
+                <Entry x:Name="LastName" ReturnType="Next" SemanticProperties.Description="Apellido"/>
+            </VerticalStackLayout>
+            <Label Text="Correo electrónico" FontAttributes="Bold"/>
+            <Entry x:Name="Email" Keyboard="Email" ReturnType="Next" Placeholder="nombre@ejemplo.com" SemanticProperties.Description="Correo electrónico"/>
+            <Label Text="Contraseña" FontAttributes="Bold" Margin="0,6,0,0"/>
+            <Entry x:Name="Password" IsPassword="true" ReturnType="Go" Completed="Submit" SemanticProperties.Description="Contraseña"/>
+            <Label x:Name="PasswordHint" IsVisible="False" Text="Usa al menos 12 caracteres." Style="{StaticResource Caption}"/>
+            <Label x:Name="Error" TextColor="#923B29"/>
+            <Button x:Name="SubmitButton" Text="Ingresar" Clicked="Submit"/>
+            <Button x:Name="SwitchButton" Text="Crear una cuenta" Style="{StaticResource Secondary}" Clicked="SwitchMode"/>
+            <Button Text="Volver" Style="{StaticResource Secondary}" Clicked="Back"/>
+        </VerticalStackLayout></Border>
+    </VerticalStackLayout></ScrollView>
 </ContentPage>

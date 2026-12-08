@@ -12,6 +12,8 @@ import { HealthController } from './modules/health/health.controller.js';
 import { HealthService } from './modules/health/health.service.js';
 import { ProxyController } from './modules/proxy/proxy.controller.js';
 import { ProxyService } from './modules/proxy/proxy.service.js';
+import { MetricsController } from './modules/metrics/metrics.controller.js';
+import { GatewayMetricsService } from './observability/gateway-metrics.service.js';
 
 @Module({
   imports: [
@@ -23,10 +25,11 @@ import { ProxyService } from './modules/proxy/proxy.service.js';
       }),
     }),
   ],
-  controllers: [HealthController, ProxyController],
+  controllers: [HealthController, ProxyController, MetricsController],
   providers: [
     HealthService,
     ProxyService,
+    GatewayMetricsService,
     CorrelationIdMiddleware,
     RequestLoggingInterceptor,
     GlobalExceptionFilter,
@@ -36,3 +39,4 @@ import { ProxyService } from './modules/proxy/proxy.service.js';
   ],
 })
 export class AppModule {}
+

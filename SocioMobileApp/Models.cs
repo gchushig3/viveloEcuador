@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -20,7 +20,7 @@ public static class Fields
         decimal.TryParse(value.Text(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number) ? number : null;
 
     public static JsonElement[] List(this JsonElement value) =>
-        value.ValueKind == JsonValueKind.Array ? value.EnumerateArray().ToArray() : throw new InvalidDataException("Lista no válida en la respuesta del servidor.");
+        value.ValueKind == JsonValueKind.Array ? value.EnumerateArray().ToArray() : throw new InvalidDataException("Lista no valida en la respuesta del servidor.");
 }
 
 public sealed class Attraction
@@ -52,30 +52,74 @@ public sealed class Attraction
 
 public sealed record Slot(string Time, int? Capacity, bool Available)
 {
-    public string Label => Capacity.HasValue ? $"{Time} · {Capacity} cupos" : $"{Time} · Cupos no disponibles";
+    public string Label => Capacity.HasValue ? $"{Time} - {Capacity} cupos" : $"{Time} - cupos no disponibles";
 }
 public sealed record Draft(string AttractionId, string Date, string TimeSlot, string SlotId, int Adults, int Children);
 public sealed record Attempt(Draft Draft, string Key, string Stage);
 public sealed record Session(string Owner, string Access, string Refresh);
 public sealed record Ticket(Guid Id, string State, string? Checkin, string? Cancellation, string Amount, string Schedule, DateTimeOffset? FirstStart)
 {
-    public string Status => Checkin is not null ? "Asistencia registrada" : Cancellation == "CANCELLING" ? "Cancelación en proceso" : State switch
-    { "CONFIRMED" => "Confirmada", "CANCELLED" => "Cancelada", "PENDING" => "Pendiente de confirmación", _ => State };
-    public bool Valid => State == "CONFIRMED" && Checkin is null && Cancellation is null;
-    public bool CanCancel => Valid && FirstStart >= DateTimeOffset.UtcNow.AddHours(24);
+    static readonly HashSet<string> NoCancellationStatuses = new(StringComparer.OrdinalIgnoreCase)
+    { "NONE", "NOT_REQUESTED", "NO_REQUEST", "N/A" };
+
+    static readonly HashSet<string> InProgressCancellationStatuses = new(StringComparer.OrdinalIgnoreCase)
+    { "CANCELLING", "CANCEL_REQUESTED", "REFUND_REQUESTED", "PENDING", "PROCESSING", "REQUESTED", "INITIATED" };
+
+    public bool CancellationInProgress => !string.IsNullOrWhiteSpace(Cancellation)
+        && InProgressCancellationStatuses.Contains(Cancellation)
+        && !string.Equals(State, "CANCELLED", StringComparison.OrdinalIgnoreCase);
+
+    public string Status => Checkin is not null
+        ? "Asistencia registrada"
+        : CancellationInProgress
+            ? "Cancelación en proceso"
+            : State switch
+            {
+                "CONFIRMED" => "Confirmada",
+                "CANCELLED" => "Cancelada",
+                "PENDING" => "Pendiente de confirmación",
+                _ => State,
+            };
+
+    public bool Valid => State == "CONFIRMED" && Checkin is null;
+    public bool CanCancel => Valid && !CancellationInProgress && FirstStart >= DateTimeOffset.UtcNow.AddHours(24);
+    public bool CanRequestCancel => CanCancel;
+
+    static string? ReadCancellationStatus(JsonElement json)
+    {
+        var cancellation = json.Field("cancellation");
+        if (cancellation.ValueKind != JsonValueKind.Object) return null;
+
+        var topLevel = cancellation.Field("status").Text();
+        var refund = cancellation.Field("refund").Field("status").Text();
+        var stock = cancellation.Field("stock_restoration").Field("status").Text();
+
+        var candidate = topLevel ?? refund ?? stock;
+        if (string.IsNullOrWhiteSpace(candidate)) return null;
+        if (NoCancellationStatuses.Contains(candidate)) return null;
+        if (string.Equals(candidate, "RESTORED", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(refund, "PROCESSED", StringComparison.OrdinalIgnoreCase))
+            return "CANCELLED";
+        return candidate;
+    }
+
     public static Ticket Parse(JsonElement json)
     {
         var payload = json.Field("payload");
         var starts = payload.Field("lines").List().Select(line =>
         {
             var text = $"{line.Field("date").Text()}T{line.Field("timeSlot").Text()}-05:00";
-            return DateTimeOffset.TryParseExact(text, "yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start) ? (DateTimeOffset?)start : null;
+            var formats = new[] { "yyyy-MM-dd'T'HH:mmzzz", "yyyy-MM-dd'T'HH:mm:sszzz" };
+            return DateTimeOffset.TryParseExact(text, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var start) ? (DateTimeOffset?)start : null;
         }).ToArray();
         var first = starts.Length > 0 && starts.All(s => s.HasValue) ? starts.Min() : null;
         var cents = payload.Field("amountCents").Money();
         return new(Guid.Parse(json.Field("reservationId").Text()!), json.Field("state").Text() ?? "Estado desconocido",
-            json.Field("checkin_en").Text(), json.Field("cancellation").Field("status").Text(),
+            json.Field("checkin_en").Text(), ReadCancellationStatus(json),
             cents.HasValue ? $"{payload.Field("currency").Text()} {cents / 100:N2}" : "Importe no disponible",
-            string.Join(" · ", starts.Select(s => s?.ToString("dd/MM/yyyy HH:mm") ?? "Horario no disponible")), first);
+            string.Join(" - ", starts.Select(s => s?.ToString("dd/MM/yyyy HH:mm") ?? "Horario no disponible")), first);
     }
 }
+
+
+

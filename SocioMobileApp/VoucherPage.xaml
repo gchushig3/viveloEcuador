@@ -1,9 +1,22 @@
-<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" x:Class="SocioMobileApp.VoucherPage" Title="Mi reserva">
- <ScrollView><VerticalStackLayout Padding="24" Spacing="15">
- <Label Text="{Binding Ticket.Status}" FontAttributes="Bold" FontSize="28"/><Label Text="{Binding Ticket.Schedule}"/><Label Text="{Binding Ticket.Amount}"/>
- <Image Source="{Binding Qr}" HeightRequest="224" Aspect="AspectFit" SemanticProperties.Description="Código QR de la reserva"/>
- <Label Text="{Binding Ticket.Id}" HorizontalTextAlignment="Center"/><Label Text="{Binding Message}"/>
- <Button Text="Actualizar estado" Command="{Binding RefreshCommand}"/>
- <Button Text="Cancelar reserva" IsVisible="{Binding Ticket.CanCancel,FallbackValue=False}" Clicked="Cancel"/>
- </VerticalStackLayout></ScrollView>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" xmlns:local="clr-namespace:SocioMobileApp" x:Class="SocioMobileApp.VoucherPage" x:DataType="local:VoucherModel" Title="Mi reserva">
+    <ScrollView><VerticalStackLayout Padding="16" Spacing="14">
+        <Border Style="{StaticResource Panel}" Padding="0"><VerticalStackLayout>
+            <VerticalStackLayout Padding="20" BackgroundColor="#124D45" Spacing="4">
+                <Label Text="Estado de la reserva" TextColor="#E2EBE4"/>
+                <Label Text="{Binding Ticket.Status}" Style="{StaticResource Title}" TextColor="White"/>
+            </VerticalStackLayout>
+            <VerticalStackLayout Padding="20" Spacing="8">
+                <Label Text="Fecha y hora" Style="{StaticResource Caption}"/><Label Text="{Binding Ticket.Schedule}"/>
+                <Label Text="Importe" Style="{StaticResource Caption}"/><Label Text="{Binding Ticket.Amount}" FontAttributes="Bold" FontSize="21"/>
+                <BoxView HeightRequest="1" Color="#D6DFD6" Margin="0,8"/>
+                <Image Source="{Binding Qr}" HeightRequest="210" Aspect="AspectFit" SemanticProperties.Description="Código QR de la reserva">
+                    <Image.Triggers><DataTrigger TargetType="Image" Binding="{Binding Qr}" Value="{x:Null}"><Setter Property="IsVisible" Value="False"/></DataTrigger></Image.Triggers>
+                </Image>
+                <Label Text="Código de reserva" Style="{StaticResource Caption}"/><Label Text="{Binding Ticket.Id}" CharacterSpacing="0.3"/>
+            </VerticalStackLayout>
+        </VerticalStackLayout></Border>
+        <Label Text="{Binding Message}"/>
+        <Button Text="Actualizar estado" Command="{Binding RefreshCommand}"/>
+        <Button Text="Cancelar reserva" BackgroundColor="#F7E9E5" TextColor="#8B3327" IsVisible="{Binding Ticket.CanCancel,FallbackValue=False}" Clicked="Cancel"/>
+    </VerticalStackLayout></ScrollView>
 </ContentPage>

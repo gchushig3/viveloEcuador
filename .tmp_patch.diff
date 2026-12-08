@@ -1,0 +1,34 @@
+﻿*** Begin Patch
+*** Update File: D:/semestreVI/systems_integration/proyecto_v2/SocioMobileApp/CheckoutPage.xaml.cs
+@@
+ public partial class CheckoutPage : ContentPage, IQueryAttributable
+ {
+@@
+     void NormalizePaymentInputs()
+@@
+         vm.Expiry = expiryDigits.Length > 2 ? $"{expiryDigits[..2]}/{expiryDigits[2..]}" : expiryDigits;
+     }
++
++    static string NormalizeSlotTime(string? value)
++    {
++        if (string.IsNullOrWhiteSpace(value)) return string.Empty;
++        if (TimeOnly.TryParse(value, out var parsed)) return parsed.ToString("HH:mm");
++        var digits = new string(value.Where(char.IsDigit).ToArray());
++        if (digits.Length >= 4) return $"{digits[..2]}:{digits.Substring(2, 2)}";
++        return value.Trim();
++    }
+@@
+-            var slots = await api.Slots(vm.CatalogId, vm.Date, totalVisitors, timeout.Token);
+-            var timeToMatch = (vm.TimeSlot ?? string.Empty).Length >= 5 ? vm.TimeSlot[..5] : (vm.TimeSlot ?? string.Empty);
+-            var selected = slots.FirstOrDefault(slot => slot.Time == timeToMatch);
+-            if (selected is null || !selected.Available || selected.Capacity < totalVisitors)
+-                throw new InvalidOperationException("El turno ya no tiene cupos suficientes. Cambia el horario antes de pagar.");
++            var slots = await api.Slots(vm.CatalogId, vm.Date, totalVisitors, timeout.Token);
++            var timeToMatch = NormalizeSlotTime(vm.TimeSlot);
++            var selected = slots.FirstOrDefault(slot => NormalizeSlotTime(slot.Time) == timeToMatch);
++
++            // Alineado con la web: solo bloqueamos si el mismo horario existe y viene explícitamente sin cupos.
++            // Si el backend rechaza por stock durante checkout, ese mensaje se muestra como fuente de verdad.
++            if (selected is not null && (!selected.Available || selected.Capacity < totalVisitors))
++                throw new InvalidOperationException("El turno ya no tiene cupos suficientes. Cambia el horario antes de pagar.");
+*** End Patch

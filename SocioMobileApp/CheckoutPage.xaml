@@ -1,0 +1,47 @@
+﻿<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" xmlns:local="clr-namespace:SocioMobileApp" x:Class="SocioMobileApp.CheckoutPage" x:DataType="local:CheckoutModel" Title="Confirmar y pagar">
+    <ScrollView>
+        <VerticalStackLayout Padding="16" Spacing="14">
+            <Border Style="{StaticResource Panel}">
+                <VerticalStackLayout Spacing="8">
+                    <Label Text="Resumen" FontAttributes="Bold" FontSize="20"/>
+                    <Label Text="{Binding Item.Name}" FontAttributes="Bold" FontSize="18"/>
+                    <Label Text="{Binding Date}"/>
+                    <Label Text="{Binding TimeSlot}"/>
+                    <Label Text="{Binding VisitorsText}"/>
+                    <Label Text="{Binding TotalText, StringFormat='Total: {0}'}" FontAttributes="Bold" FontSize="20" TextColor="#104F43"/>
+                </VerticalStackLayout>
+            </Border>
+
+            <Border Style="{StaticResource Panel}">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="Datos del cliente" FontAttributes="Bold" FontSize="20"/>
+                    <Picker Title="Tipo de documento" SelectedItem="{Binding DocumentType}" SelectedIndexChanged="DocumentTypeChanged">
+                        <Picker.Items>
+                            <x:String>cedula</x:String>
+                            <x:String>ruc</x:String>
+                        </Picker.Items>
+                    </Picker>
+                    <Entry x:Name="IdentityInput" Placeholder="Identificación" Keyboard="Numeric" Text="{Binding Identificacion}" TextChanged="FormatIdentity"/>
+                    <Entry Placeholder="Teléfono" Keyboard="Telephone" Text="{Binding Telefono}"/>
+
+                    <Label Text="Datos de la tarjeta" FontAttributes="Bold" FontSize="20" Margin="0,8,0,0"/>
+                    <Entry Placeholder="Titular" Text="{Binding Holder}"/>
+                    <Entry Placeholder="Número de tarjeta" Keyboard="Numeric" Text="{Binding Number}"/>
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                        <Entry Grid.Column="0" Placeholder="MM/YY" Keyboard="Numeric" Text="{Binding Expiry}"/>
+                        <Entry Grid.Column="1" Placeholder="CVV" Keyboard="Numeric" MaxLength="4" Text="{Binding Cvv}"/>
+                    </Grid>
+                    <Label Text="Entorno de simulación: los datos de tarjeta se validan en la app y no se almacenan." Style="{StaticResource Caption}"/>
+                </VerticalStackLayout>
+            </Border>
+
+            <Label Text="{Binding Status}" TextColor="#104F43"/>
+            <Label Text="{Binding Error}" TextColor="#923B29"/>
+
+            <Button x:Name="ReviewButton" Text="Revisar reserva" Clicked="Review"/>
+            <Button x:Name="PayButton" Text="Confirmar y pagar" Clicked="Pay" IsVisible="False" IsEnabled="{Binding CanSubmit}"/>
+            <Button x:Name="EditButton" Text="Editar datos" Style="{StaticResource Secondary}" Clicked="Edit" IsVisible="False"/>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>
+

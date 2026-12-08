@@ -1,13 +1,24 @@
-<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" x:Class="SocioMobileApp.HistoryPage" Title="Mis reservas">
- <ContentPage.ToolbarItems><ToolbarItem Text="Cerrar sesión" Clicked="Logout"/></ContentPage.ToolbarItems>
- <Grid Padding="18" RowSpacing="10" RowDefinitions="Auto,Auto,*,Auto">
- <Label Text="{Binding Message}"/><Button Grid.Row="1" Text="Recuperar intento pendiente" IsVisible="{Binding CanResume}" Clicked="Resume"/>
- <RefreshView Grid.Row="2" IsRefreshing="{Binding Refreshing,Mode=TwoWay}" Command="{Binding RefreshCommand}">
- <CollectionView ItemsSource="{Binding Items}"><CollectionView.ItemTemplate><DataTemplate>
- <Border Margin="0,0,0,12" Padding="16" BackgroundColor="White" StrokeThickness="0" StrokeShape="RoundRectangle 12">
- <VerticalStackLayout Spacing="8"><Label Text="{Binding Status}" FontSize="20" FontAttributes="Bold"/><Label Text="{Binding Schedule}"/><Label Text="{Binding Amount}"/>
- <Label Text="{Binding Id}" FontSize="13"/><Button Text="Ver reserva" Clicked="OpenVoucher"/></VerticalStackLayout></Border>
- </DataTemplate></CollectionView.ItemTemplate></CollectionView></RefreshView>
- <Button Grid.Row="3" Text="Actualizar" Command="{Binding RefreshCommand}"/>
- </Grid>
+﻿<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" xmlns:local="clr-namespace:SocioMobileApp" x:Class="SocioMobileApp.HistoryPage" x:DataType="local:HistoryModel" Title="Mis reservas">
+    <ContentPage.ToolbarItems><ToolbarItem IconImageSource="icon_logout.svg" Text="Cerrar sesión" Clicked="Logout"/></ContentPage.ToolbarItems>
+    <Grid Padding="16" RowSpacing="8" RowDefinitions="Auto,Auto,*,Auto">
+        <Label Text="{Binding Message}" Style="{StaticResource Caption}"/>
+        <Button Grid.Row="1" Text="Recuperar intento pendiente" ImageSource="icon_refresh.svg" ContentLayout="Left,8" IsVisible="{Binding CanResume}" Clicked="Resume"/>
+        <RefreshView Grid.Row="2" RefreshColor="#104F43" IsRefreshing="{Binding Refreshing,Mode=TwoWay}" Command="{Binding RefreshCommand}">
+            <CollectionView ItemsSource="{Binding Items}" SelectionMode="None">
+                <CollectionView.ItemTemplate><DataTemplate x:DataType="local:Ticket">
+                    <Border Style="{StaticResource Panel}" Margin="0,0,0,12"><VerticalStackLayout Spacing="8">
+                        <Label Text="{Binding Status}" TextColor="#104F43" FontFamily="serif" FontSize="24"/>
+                        <Label Text="{Binding Schedule}"/><Label Text="{Binding Amount}" FontAttributes="Bold"/>
+                        <Label Text="{Binding Id}" Style="{StaticResource Caption}"/>
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                            <Button Grid.Column="0" Text="Ver comprobante" Style="{StaticResource Secondary}" Clicked="OpenVoucher"/>
+                            <Button Grid.Column="1" Text="Cancelar reserva" ImageSource="icon_cancel.svg" ContentLayout="Left,8" BackgroundColor="#F7E9E5" TextColor="#8B3327" IsVisible="{Binding CanRequestCancel}" Clicked="CancelReservation"/>
+                        </Grid>
+                    </VerticalStackLayout></Border>
+                </DataTemplate></CollectionView.ItemTemplate>
+            </CollectionView>
+        </RefreshView>
+        <Button Grid.Row="3" Text="Actualizar reservas" ImageSource="icon_refresh.svg" ContentLayout="Left,8" Command="{Binding RefreshCommand}" Style="{StaticResource Secondary}"/>
+    </Grid>
 </ContentPage>
+

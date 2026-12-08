@@ -9,6 +9,7 @@ declare global {
       correlationId?: string;
       requestStartedAt?: number;
       accessLogAttached?: boolean;
+      metricsAttached?: boolean;
       user?: {
         id: string;
         email?: string;
@@ -35,3 +36,4 @@ export class CorrelationIdMiddleware {
     next();
   }
 }
+
